@@ -1,0 +1,180 @@
+import ModTutorialFragmentPhaseBuild from '/docs/_fragments/_fragment-phase-build.mdx';
+import ModTutorialFragmentPhaseTest from '/docs/_fragments/_fragment-phase-test.mdx';
+import ModTutorialFragmentStepOpenUnity from '/docs/_fragments/_fragment-step-open-unity.mdx';
+import ModTutorialFragmentStepTemplateWizard from '/docs/_fragments/_fragment-step-template-wizard.mdx';
+import ModTutorialFragmentStepCreateIcon from '/docs/_fragments/_fragment-step-create-icon.mdx';
+
+# Create a Generic Role Mod (Non-Humanoid / Quadruped)
+
+This guide explains how to create a **Generic (non-humanoid)** NPC role mod, such as replacing a quadruped character like `Goat_Meme` with a custom animal or creature (for example, a Triceratops) whose skeleton differs from the native rig.
+
+:::info When to use this guide
+* For standard **biped / Humanoid** NPCs, follow [Create a Role Mod](/docs/support-mod-types/Role/Tutorials/create-a-role-mod) instead.
+* For **Generic / quadruped** NPCs, you do **not** need a Humanoid Avatar, `RoleSlots` (weapon slots), or Humanoid armor setup. At runtime, the game retargets the native character's animations onto your skeleton and builds a target-sized physical ragdoll, controller, grab points, and native creature actions automatically.
+:::
+
+## Phase 1: Define Your Mod & Prepare the Model
+
+<ModTutorialFragmentStepOpenUnity />
+
+#### 4. Generate the folder structure using Template Wizard
+
+<ModTutorialFragmentStepTemplateWizard modType="Role" />
+
+* Under `Assets/Build/<YourModName>/`, create a new folder named **`CharacterProfiles`**.
+
+![](9.create-a-generic-role-mod/folder-structure.png)
+
+#### 5. Import your target model as Generic
+
+* Place your custom model (FBX recommended) under `Assets/Resources/<YourModName>/`.
+* Select the FBX in the Project window, open the **Rig** tab in the Inspector, set **Animation Type** to `Generic` and **Avatar Definition** to `No Avatar`, and click **Apply**.
+
+![](9.create-a-generic-role-mod/model-rig-generic.png)
+
+:::tip Model requirements
+* Keep the character's feet resting on local `Y = 0` in the model root. The runtime `CharacterController` aligns its capsule bottom to controller-local `Y = 0`.
+* Preserve your model's authored scale. Physical target bones and their parent chain must have positive, non-zero scale.
+* Do not use `/` in bone names or duplicate sibling bone names under the same parent.
+:::
+
+#### 6. Prepare the Role Prefab
+
+* Open the Role prefab under `Assets/Build/<YourModName>/Role/<YourModName>.prefab` (or drag your FBX into the scene and save it as your Role prefab).
+
+## Phase 2: Map Skeleton & Create a RetargetProfile
+
+#### 1. Open Generic Retarget Preview
+
+* In the Unity menu bar, go to `Tools -> Mod Toolkit -> Generic Retarget Preview`.
+
+![](9.create-a-generic-role-mod/open-retarget-window.png)
+
+#### 2. Assign Source Definition, models, and preview clip
+
+Configure the top section of the **Generic Retarget** window:
+
+* **Source Definition**: Assign the exported JSON body definition for the native character you are replacing (for example `Goat_Meme.source-body.json`). This editor-only file tells the tool which native physical muscles must be mapped.
+* **Source Model**: Assign the native source character FBX (for example `SK_Goat_FullUV`).
+* **Target Model**: Assign your custom Generic model (for example `MiConv_com__Triceratops`).
+* **Source Animation** *(recommended)*: Assign a native Generic animation clip (such as `walk` or `RamAttack`) so you can verify retargeting live.
+* **Sampling Root / Source Skeleton / Target Skeleton**: Leave at `<Model Root>` unless your animation clip curves or skeleton start under a child node.
+* Keep **In-place source (lock sampling root)** enabled to preview animations in place.
+
+![](9.create-a-generic-role-mod/retarget-setup-and-viewport.png)
+
+* Drag in either 3D viewport to orbit both cameras together, scroll inside either viewport to zoom that side independently (each side frames its own model bounds), and click **Frame Both** to reset both views.
+
+#### 3. Align reference poses
+
+Before mapping animations, both skeletons should face the same direction and share a compatible neutral stance:
+
+* Ensure **Reference Pose** mode is active.
+* Adjust **Character Orientation** so both animals face the same direction. This rotates a preview alignment parent without modifying your imported FBX.
+* Select individual bones from the dropdowns or click their joint markers in the 3D viewport. Adjust **Local Position** and **Local Rotation** if a limb or spine pose needs calibration, then click **Capture Source Pose** and **Capture Target Pose**.
+
+![](9.create-a-generic-role-mod/reference-pose-controls.png)
+
+:::note
+Reference pose edits are saved inside the `RetargetProfile` and do not modify your source FBX files or scene. Both reference poses must be captured before the profile can be used in-game.
+:::
+
+#### 4. Complete Required Body Mappings
+
+The **Required Body Mappings** section lists every physical muscle role required by the runtime quadruped ragdoll builder (15 required roles for `Goat_Meme`: `Pelvis`, `Spine2`, `Head`, and 3 major joints per limb: `LeftUpperArm`, `LeftForeArm`, `LeftHand`, `RightUpperArm`, `RightForeArm`, `RightHand`, `LeftThigh`, `LeftCalf`, `LeftFoot`, `RightThigh`, `RightCalf`, `RightFoot`).
+
+* **Source** paths are fixed and read-only. Click a body part name (for example `Pelvis`) to locate and highlight it in both viewports, which helps separate overlapping bones like `GOAT_` and `GOAT_ Pelvis`.
+* Click `<Choose Target>` to search and pick the matching bone on your model, or click a joint in the Target viewport and press **Assign Selected**.
+* Watch the status badge on each row:
+  * **Ready**: Mapping is valid.
+  * **Missing**: No target bone assigned yet.
+  * **Invalid**: Path is missing, out of skeleton scope, disabled, or conflicts with another mapping writing to the same target bone.
+* If any required mapping needs attention, the warning box below the table lists each unresolved muscle ID and its exact reason (including both conflicting mapping labels, entry numbers, and full paths).
+* Expand **Optional Body Mappings** (such as `Neck_1`) if your target skeleton has matching bones.
+
+![](9.create-a-generic-role-mod/required-body-mappings.png)
+
+#### 5. Add extra animation mappings, preview playback, and validate
+
+* Use **Additional Animation Mappings** to map non-physical or extra bones (such as tail segments, extra spine bones, or toes) with **Add Selected Pair** or **Suggest Names** (always inspect suggested matches).
+* If two mappings accidentally target the same bone, disable or remove the duplicate entry (or enable **Show All Mappings (Advanced / Duplicate Repair)** to inspect all entries).
+* Leave **Reference Pose** mode and click **Play** (or scrub the timeline) to test retargeted motion.
+* Select any mapping row to fine-tune its **Weight**, **Rotation Offset**, or **Target Local Position Offset** (applied in target-parent local axes from the saved reference position every frame so it does not accumulate).
+* Click **Check For Publish** in the top toolbar. You can save incomplete drafts while working, but **Check For Publish** must report `Preview valid` and `Required body mappings are valid` before packaging.
+
+![](9.create-a-generic-role-mod/additional-mappings-and-check.png)
+
+#### 6. Save the RetargetProfile
+
+* Click **Save** or **Save As** in the toolbar.
+* Save the asset inside `Assets/Build/<YourModName>/CharacterProfiles/` (for example `TriceratopsRetargetProfile.asset`).
+* Do **not** include your mod prefix in the filename; Addressables adds your prefix automatically (for example `Character/Profiles/WMD_TriceratopsRetargetProfile`).
+
+## Phase 3: Configure ItemInfoConfig
+
+#### 1. Configure Identity and Replacement
+
+* Open `Assets/Build/<YourModName>/Config/<YourModName>Info.asset` (or create one via `Right-Click -> Create -> ItemInfoConfig`).
+* Add an entry under **Role Mod Info** and fill the **Identity and Replacement** fields:
+  * `Role Name`: `<YourPrefix><PrefabName>` (for example `WMD_Triceratops`).
+  * `Name` / `Desc`: In-game display name and description.
+  * `Replace Role`: Add the native Generic character ID you want to replace (for example `Goat_Meme`).
+  * `Default Replacement`: `Goat_Meme`.
+* Leave **Humanoid Only - Weapons** and **Humanoid Only - Armor** empty.
+* Optionally configure **Attributes** (`Attr`), **Boss Mode** (`Disable Motion Feature`), and **Sounds**. Leaving `Attr` empty keeps the replaced character's default stats.
+
+![](9.create-a-generic-role-mod/item-info-config-identity.png)
+
+#### 2. Link the RetargetProfile
+
+Scroll down to the **Generic Only - Retargeting** section of `RoleModInfo`:
+
+* `Retarget Profile` *(Required)*: Enter the short prefixed resource name **without** folder path or `.asset` extension (for example `WMD_TriceratopsRetargetProfile`).
+
+![](9.create-a-generic-role-mod/item-info-config-retargeting.png)
+
+#### 3. (Optional) Replace Goat_Meme Attack Sound via AIPreset
+
+In the base game, `Goat_Meme`'s charge attack sound is configured directly inside its `ActionData` instead of reading `RoleModInfo -> Attack Sound`. If you want to replace the goat's attack sound with your own, use an `AIPreset` to swap in the provided template action; **if you do not need to replace the goat's attack sound, you can skip this step**.
+
+* Create an `Action` folder under `Assets/Build/<YourModName>/`.
+* Copy `Assets/Toolkit/CharacterAnimator/ActionTemplates/GoatMemeRamJumpAttack.asset` into `Assets/Build/<YourModName>/Action/` (you can rename it, for example `TriceratopsRamJumpAttack.asset`).
+  * This template matches the in-game `GoatMemeRamJumpAttack` except its `ActionSoundData` has `Role Sound` set to `Attack`, so it uses your `RoleModInfo -> Attack Sound`.
+* In `Assets/Build/<YourModName>/CharacterProfiles/`, right-click and select `Create -> AIPreset` (for example `TriceratopsAIPreset.asset`).
+* Drag your copied `ActionData` into `Ai Actions`.
+* Leave **`Controller`** and **`Original Controller`** empty. Because this `ActionData` only reuses states that already exist in the native `GoatMeme` controller, you do **not** need to configure an `AnimatorController`.
+
+![](9.create-a-generic-role-mod/ai-preset-attack-sound.png)
+
+* Back in `ItemInfoConfig -> RoleModInfo`:
+  * Add your attack audio under `Sounds -> Attack Sound` (for example `WMD_TriceratopAttack`).
+  * Under `AI -> Ai Preset Name`, enter the short prefixed name of your `AIPreset` without folder path or `.asset` extension (for example `WMD_TriceratopsAIPreset`).
+
+#### 4. Create the mod icon
+
+<ModTutorialFragmentStepCreateIcon modType="Role" />
+
+## Phase 4: Build the Mod
+
+<ModTutorialFragmentPhaseBuild />
+
+Before building, open **Window -> Asset Management -> Addressables -> Groups** and verify your mod registers:
+
+* `Role/<Prefix><PrefabName>`
+* `Config/<Prefix><ConfigName>`
+* `ICon/<Prefix><IconName>`
+* `Character/Profiles/<Prefix><RetargetProfileName>`
+* *(If replacing Goat_Meme attack sound via Step 3)* `Character/Profiles/<Prefix><AIPresetName>` and `Action/<Prefix><ActionName>`
+
+## Phase 5: Test & Publish the Mod
+
+<ModTutorialFragmentPhaseTest />
+
+#### In-Game Verification Checklist
+
+When spawning your Generic NPC in Battle Talent:
+
+1. Check the in-game Console for missing `Character/Profiles/...` or missing required muscle errors.
+2. Verify all four feet contact the ground cleanly without floating or sinking.
+3. Observe idle, walk, and attack animations (including native ram/dash or head attacks when replacing `Goat_Meme`).
+4. Test hitting, grabbing, knockout, and recovery to confirm the automatically generated ragdoll physics behaves cleanly.
